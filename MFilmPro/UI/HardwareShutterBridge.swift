@@ -16,6 +16,7 @@ struct HardwareShutterBridge: UIViewRepresentable {
         let view = UIView(frame: .zero)
         view.backgroundColor = .clear
         view.isUserInteractionEnabled = false
+        #if !targetEnvironment(simulator)
         if #available(iOS 17.2, *) {
             let interaction = AVCaptureEventInteraction { event in
                 if event.phase == .ended {
@@ -24,6 +25,7 @@ struct HardwareShutterBridge: UIViewRepresentable {
             }
             view.addInteraction(interaction)
         }
+        #endif
         return view
     }
 

@@ -2,10 +2,18 @@ import SwiftUI
 
 @main
 struct MFilmProApp: App {
+    private var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
     var body: some Scene {
         WindowGroup {
-            CameraScreen()
-                .statusBarHidden(false)
+            if isRunningUnitTests {
+                Color.black.ignoresSafeArea()
+            } else {
+                CameraScreen()
+                    .statusBarHidden(false)
+            }
         }
     }
 }
