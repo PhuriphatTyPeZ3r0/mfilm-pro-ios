@@ -10,35 +10,49 @@ struct ProInlineSliderPanel: View {
     ]
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             headerRow
             sliderContent
         }
-        .padding(10)
-        .background(Color.black.opacity(0.78))
-        .cornerRadius(8)
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.15), lineWidth: 1))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .liquidGlassPanel(cornerRadius: 20, shadowRadius: 14)
     }
 
     private var headerRow: some View {
-        HStack {
+        HStack(spacing: 8) {
             Text(headerTitle)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .tracking(0.4)
                 .foregroundColor(accent)
             Spacer()
-            Button("AUTO / RESET") {
+            Button("RESET") {
                 resetCurrentParam()
                 vm.triggerHaptic(.light)
             }
-            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-            .foregroundColor(.white.opacity(0.8))
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .foregroundColor(.white.opacity(0.88))
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .liquidGlassCapsule()
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+            .buttonStyle(LiquidGlassPressStyle())
 
             Button {
-                vm.updateState { $0.selectedParamTab = nil }
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                    vm.updateState { $0.selectedParamTab = nil }
+                }
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundColor(.white.opacity(0.6))
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white.opacity(0.82))
+                    .frame(width: 26, height: 26)
+                    .liquidGlassCapsule()
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(LiquidGlassPressStyle())
         }
     }
 
@@ -124,13 +138,14 @@ struct ProInlineSliderPanel: View {
             Slider(value: binding, in: 0.0...1.0).tint(accent)
             Button(peakOn ? "PEAK ON" : "PEAK OFF") {
                 vm.updateState { $0.focusPeakingEnabled.toggle() }
+                vm.triggerHaptic(.light)
             }
-            .font(.system(size: 9, weight: .bold, design: .monospaced))
+            .font(.system(size: 10, weight: .bold, design: .rounded))
             .foregroundColor(peakOn ? .black : .white)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(peakOn ? accent : Color.white.opacity(0.2))
-            .cornerRadius(4)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .liquidGlassCapsule(tintedAmber: peakOn)
+            .buttonStyle(LiquidGlassPressStyle())
         }
     }
 
@@ -157,8 +172,8 @@ struct ProInlineSliderPanel: View {
             Slider(value: kelvinBinding, in: 2400...8500, step: 100).tint(accent)
             HStack {
                 Text("TINT \(Int(vm.cameraState.wbTint))")
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.7))
+                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.75))
                 Slider(value: tintBinding, in: -50...50, step: 2).tint(accent)
             }
         }
@@ -176,16 +191,17 @@ struct ProInlineSliderPanel: View {
         )
         let enabled = vm.cameraState.portrait.enabled
         return VStack(spacing: 6) {
-            HStack {
+            HStack(spacing: 6) {
                 Button(enabled ? "PORTRAIT ON" : "PORTRAIT OFF") {
                     vm.updateState { $0.portrait.enabled.toggle() }
+                    vm.triggerHaptic(.light)
                 }
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(.system(size: 10, weight: .bold, design: .rounded))
                 .foregroundColor(enabled ? .black : .white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(enabled ? accent : Color.white.opacity(0.2))
-                .cornerRadius(4)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .liquidGlassCapsule(tintedAmber: enabled)
+                .buttonStyle(LiquidGlassPressStyle())
 
                 Spacer()
 
@@ -196,13 +212,14 @@ struct ProInlineSliderPanel: View {
                             $0.portrait.enabled = true
                             $0.portrait.style = style
                         }
+                        vm.triggerHaptic(.light)
                     }
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundColor(on ? .black : .white.opacity(0.8))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(on ? accent : Color.white.opacity(0.16))
-                    .cornerRadius(4)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundColor(on ? .black : .white.opacity(0.85))
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .liquidGlassCapsule(tintedAmber: on)
+                    .buttonStyle(LiquidGlassPressStyle())
                 }
             }
             Slider(value: fStopBinding, in: 1.4...8.0, step: 0.2).tint(accent)
@@ -296,11 +313,13 @@ struct RecipeLabSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
             .navigationTitle("Recipe Lab")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
                         .foregroundColor(accent)
                 }
             }
@@ -318,10 +337,10 @@ struct RecipeLabSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(title)
-                    .font(.system(size: 13))
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
                 Spacer()
                 Text(String(format: format, value.wrappedValue * scale))
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .foregroundColor(accent)
             }
             Slider(value: value, in: range).tint(accent)

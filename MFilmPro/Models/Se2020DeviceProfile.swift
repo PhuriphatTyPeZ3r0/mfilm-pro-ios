@@ -77,10 +77,9 @@ struct Se2020DeviceProfile: Equatable {
     /// Computes exact 4:3 viewfinder rect height & ensures bottom controls never clip on 375x667 pt!
     func viewfinderHeight(availableHeight: CGFloat) -> CGFloat {
         let ideal43 = screenWidthPt * (4.0 / 3.0) // 500 pt on 375 pt width
-        let requiredChrome = topBarHeightPt + shutterDeckHeightPt + paramStripHeightPt + 8
+        let requiredChrome = topBarHeightPt + shutterDeckHeightPt + paramStripHeightPt + 16
         let maxFit = max(availableHeight - requiredChrome, 240)
-        // On 375x667 (available ~647 pt), ideal43 = 500 pt and maxFit = 493 pt:
-        // Film stock rail floats translucently over bottom edge of viewfinder on 4.7" SE 2020!
+        // On 375x667 (available ~647 pt), maxFit = 485 pt -> total vertical with 4pt spacing = 643 pt <= 647 pt!
         return min(ideal43, maxFit)
     }
 }

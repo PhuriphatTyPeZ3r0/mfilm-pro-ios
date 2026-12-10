@@ -15,8 +15,8 @@ settings:
     CLANG_CXX_LANGUAGE_STANDARD: "c++17"
     CLANG_CXX_LIBRARY: "libc++"
     ENABLE_BITCODE: "NO"
-    MARKETING_VERSION: "0.3.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "2"
 
 targets:
   MFilmPro:
@@ -30,6 +30,8 @@ targets:
       - path: SharedCpp
         excludes:
           - test_raw_core.cpp
+      - path: MFilmPro/Resources/Assets.xcassets
+        buildPhase: resources
       - path: MFilmPro/Resources/film_catalog.json
         buildPhase: resources
       - path: MFilmPro/Resources/luts
@@ -51,9 +53,11 @@ targets:
         "CODE_SIGNING_ALLOWED[sdk=iphoneos*]": "NO"
         "CODE_SIGNING_REQUIRED[sdk=iphoneos*]": "NO"
         "CODE_SIGN_IDENTITY[sdk=iphoneos*]": ""
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: "AppIcon"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "YES"
     dependencies:
       - sdk: AVFoundation.framework
+      - sdk: AVKit.framework
       - sdk: Metal.framework
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework

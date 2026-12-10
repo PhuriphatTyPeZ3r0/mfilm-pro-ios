@@ -362,65 +362,72 @@ final class CameraViewModel: ObservableObject {
     }
 
     func developImportedImageData(_ data: Data, isDng: Bool) {
+        Task {
+            await developImportedImageDataAndWait(data, isDng: isDng)
+        }
+    }
+
+    func developImportedImageDataAndWait(_ data: Data, isDng: Bool) async {
         guard let stock = selectedStock, let dev = offscreenDeveloper else { return }
         let recipe = cameraState.recipe
         let portrait = cameraState.portrait
 
-        Task {
-            do {
-                let jpegData: Data = try await Task.detached(priority: .userInitiated) { [portraitEngine] in
-                    if isDng {
-                        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("import_\(UUID().uuidString).dng")
-                        try data.write(to: tmp, options: .atomic)
-                        defer { try? FileManager.default.removeItem(at: tmp) }
-                        if let hdr = DngRawCodec.loadLinearHdr(from: tmp, scaleDown: 1) {
-                            let cg = try dev.developLinearHdr(
-                                rgba16FloatData: hdr.rgba16FloatData,
-                                width: hdr.width,
-                                height: hdr.height,
-                                scannerEv: hdr.scannerEv,
-                                stock: stock,
-                                recipe: recipe,
-                                portrait: portrait,
-                                portraitMaskTexture: nil
-                            )
-                            return try PhotoLibrarySaver.encodeJpegWithExif(
-                                cgImage: cg,
-                                stock: stock,
-                                portrait: portrait,
-                                developedFromLinearRaw: true,
-                                stackedCount: 1,
-                                telemetry: nil
-                            )
-                        }
+        do {
+            let jpegData: Data = try await Task.detached(priority: .userInitiated) { [portraitEngine] in
+                if isDng {
+                    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("import_\(UUID().uuidString).dng")
+                    try data.write(to: tmp, options: .atomic)
+                    defer { try? FileManager.default.removeItem(at: tmp) }
+                    if let hdr = DngRawCodec.loadLinearHdr(from: tmp, scaleDown: 1) {
+                        let cg = try dev.developLinearHdr(
+                            rgba16FloatData: hdr.rgba16FloatData,
+                            width: hdr.width,
+                            height: hdr.height,
+                            scannerEv: hdr.scannerEv,
+                            stock: stock,
+                            recipe: recipe,
+                            portrait: portrait,
+                            portraitMaskTexture: nil
+                        )
+                        return try PhotoLibrarySaver.encodeJpegWithExif(
+                            cgImage: cg,
+                            stock: stock,
+                            portrait: portrait,
+                            developedFromLinearRaw: true,
+                            stackedCount: 1,
+                            telemetry: nil
+                        )
                     }
-                    guard let cgIn = Self.decodeUprightCGImage(data: data, maxLongEdge: Se2020DeviceProfile.iPhoneSE2020.maxExportLongEdge) else {
-                        throw NSError(domain: "MFilmImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unsupported image format"])
-                    }
-                    let mask = portrait.enabled ? portraitEngine?.estimateAccurateMask(for: cgIn).0 : nil
-                    let cgOut = try dev.developSrgbImage(
-                        cgImage: cgIn,
-                        stock: stock,
-                        recipe: recipe,
-                        portrait: portrait,
-                        portraitMaskTexture: mask
-                    )
-                    return try PhotoLibrarySaver.encodeJpegWithExif(
-                        cgImage: cgOut,
-                        stock: stock,
-                        portrait: portrait,
-                        developedFromLinearRaw: false,
-                        stackedCount: 1,
-                        telemetry: nil
-                    )
-                }.value
+                }
+                guard let cgIn = Self.decodeUprightCGImage(data: data, maxLongEdge: Se2020DeviceProfile.iPhoneSE2020.maxExportLongEdge) else {
+                    throw NSError(domain: "MFilmImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unsupported image format"])
+                }
+                let mask = portrait.enabled ? portraitEngine?.estimateAccurateMask(for: cgIn).0 : nil
+                let cgOut = try dev.developSrgbImage(
+                    cgImage: cgIn,
+                    stock: stock,
+                    recipe: recipe,
+                    portrait: portrait,
+                    portraitMaskTexture: mask
+                )
+                return try PhotoLibrarySaver.encodeJpegWithExif(
+                    cgImage: cgOut,
+                    stock: stock,
+                    portrait: portrait,
+                    developedFromLinearRaw: false,
+                    stackedCount: 1,
+                    telemetry: nil
+                )
+            }.value
 
-                let fileName = "MFilm_\(stock.shortName)_Lab_\(PhotoLibrarySaver.makeTimestampString()).jpg"
-                try await PhotoLibrarySaver.saveToPhotosLibrary(jpegData: jpegData, fileName: fileName)
-                showBanner("Lab exported · \(stock.name)")
-            } catch {
-                errorMessage = "Lab import error: \(error.localizedDescription)"
+            let fileName = "MFilm_\(stock.shortName)_Lab_\(PhotoLibrarySaver.makeTimestampString()).jpg"
+            try await PhotoLibrarySaver.saveToPhotosLibrary(jpegData: jpegData, fileName: fileName)
+            if let uiImg = UIImage(data: jpegData) {
+                lastSavedThumbnail = uiImg
             }
+            showBanner("Lab exported · \(stock.name)")
+        } catch {
+            errorMessage = "Lab import error: \(error.localizedDescription)"
         }
     }
 

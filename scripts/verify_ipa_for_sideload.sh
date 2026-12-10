@@ -29,7 +29,9 @@ echo "Bundled 3D LUT count: $LUT_COUNT"
 
 [[ -f "$APP_DIR/film_catalog.json" ]] || { echo "ERROR: Missing film_catalog.json"; exit 1; }
 [[ -f "$APP_DIR/default.metallib" ]] || { echo "ERROR: Missing compiled Metal shader library default.metallib"; exit 1; }
+[[ -f "$APP_DIR/Assets.car" ]] || { echo "ERROR: Missing compiled Asset Catalog Assets.car (AppIcon)"; exit 1; }
 
+/usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName" "$PLIST_PATH"
 /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" "$PLIST_PATH" >/dev/null
 /usr/libexec/PlistBuddy -c "Print :NSPhotoLibraryAddUsageDescription" "$PLIST_PATH" >/dev/null
 
