@@ -35,145 +35,149 @@ struct CameraScreen: View {
 
     var body: some View {
         GeometryReader { geo in
-            let profile = Se2020DeviceProfile.forViewport(widthPt: geo.size.width, heightPt: geo.size.height)
-            let vfHeight = profile.viewfinderHeight(availableHeight: geo.size.height)
-
-            ZStack {
-                Color.black.ignoresSafeArea()
-
-                // Native iOS 17.2+ Hardware Volume Up/Down Shutter listener
-                HardwareShutterBridge {
-                    vm.capturePhoto()
-                }
-                .frame(width: 1, height: 1)
-
-                VStack(spacing: 4) {
-                    // 1. iOS 27 Floating Liquid Glass Top HUD (concentric specular capsules, >= 44pt tap reach)
-                    topGlassHudBar
-                        .frame(height: profile.topBarHeightPt)
-                        .padding(.horizontal, 10)
-
-                    // 2. Clean Unobstructed 4:3 Live Viewfinder framed with concentric iOS 27 corners
-                    viewfinderStage(width: geo.size.width - 6, height: vfHeight)
-                        .padding(.horizontal, 3)
-
-                    // 3. Floating Liquid Glass Pro Parameter Dock (6 tactile tabs)
-                    proGlassParamStrip
-                        .frame(height: profile.paramStripHeightPt)
-                        .padding(.horizontal, 10)
-
-                    // 4. Tactile Liquid Glass Shutter Deck
-                    shutterGlassDeck
-                        .frame(height: profile.shutterDeckHeightPt)
-                }
-            }
-            .onAppear {
-                vm.onAppear(viewportSize: geo.size)
-            }
-            .onDisappear {
-                vm.onDisappear()
-            }
-            .sheet(isPresented: $showStockBrowser) {
-                FilmStockBrowserSheet(stocks: vm.stocks, selected: vm.selectedStock) { stock in
-                    vm.selectStock(stock)
-                    showStockBrowser = false
-                }
-                .liquidGlassSheetChrome()
-            }
-            .sheet(isPresented: $showRecipeLab) {
-                RecipeLabSheet(vm: vm, accent: accentAmber)
-                    .liquidGlassSheetChrome()
-            }
-            .sheet(isPresented: $showDarkroom) {
-                DarkroomView(vm: vm, accent: accentAmber)
-                    .liquidGlassSheetChrome()
-            }
-            .alert("M·Film Pro", isPresented: Binding(
-                get: { vm.errorMessage != nil },
-                set: { if !$0 { vm.errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) { vm.errorMessage = nil }
-            } message: {
-                Text(vm.errorMessage ?? "")
-            }
+            mainLayout(for: geo.size)
         }
         .preferredColorScheme(.dark)
+    }
+
+    private func mainLayout(for size: CGSize) -> some View {
+        let profile = Se2020DeviceProfile.forViewport(widthPt: size.width, heightPt: size.height)
+        let vfHeight = profile.viewfinderHeight(availableHeight: size.height)
+
+        return ZStack {
+            Color.black.ignoresSafeArea()
+
+            HardwareShutterBridge {
+                vm.capturePhoto()
+            }
+            .frame(width: 1, height: 1)
+
+            VStack(spacing: 4) {
+                topGlassHudBar
+                    .frame(height: profile.topBarHeightPt)
+                    .padding(.horizontal, 10)
+
+                viewfinderStage(width: size.width - 6, height: vfHeight)
+                    .padding(.horizontal, 3)
+
+                proGlassParamStrip
+                    .frame(height: profile.paramStripHeightPt)
+                    .padding(.horizontal, 10)
+
+                shutterGlassDeck
+                    .frame(height: profile.shutterDeckHeightPt)
+            }
+        }
+        .onAppear { vm.onAppear(viewportSize: size) }
+        .onDisappear { vm.onDisappear() }
+        .sheet(isPresented: $showStockBrowser) {
+            FilmStockBrowserSheet(stocks: vm.stocks, selected: vm.selectedStock) { stock in
+                vm.selectStock(stock)
+                showStockBrowser = false
+            }
+            .liquidGlassSheetChrome()
+        }
+        .sheet(isPresented: $showRecipeLab) {
+            RecipeLabSheet(vm: vm, accent: accentAmber)
+                .liquidGlassSheetChrome()
+        }
+        .sheet(isPresented: $showDarkroom) {
+            DarkroomView(vm: vm, accent: accentAmber)
+                .liquidGlassSheetChrome()
+        }
+        .alert("M·Film Pro", isPresented: errorAlertBinding) {
+            Button("OK", role: .cancel) { vm.errorMessage = nil }
+        } message: {
+            Text(vm.errorMessage ?? "")
+        }
+    }
+
+    private var errorAlertBinding: Binding<Bool> {
+        Binding(
+            get: { vm.errorMessage != nil },
+            set: { if !$0 { vm.errorMessage = nil } }
+        )
     }
 
     // MARK: - 1. Floating Liquid Glass Top HUD
 
     private var topGlassHudBar: some View {
         HStack(spacing: 6) {
-            // Left floating mode capsule (INSTANT <-> ROLL 35MM)
-            Button {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                    vm.updateState {
-                        $0.captureMode = ($0.captureMode == .instant) ? .roll35mm : .instant
-                    }
-                }
-                vm.triggerHaptic(.medium)
-            } label: {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(vm.cameraState.captureMode == .roll35mm ? MFilmTheme.halationRed : accentAmber)
-                        .frame(width: 6, height: 6)
-                        .shadow(color: accentAmber.opacity(0.8), radius: 3)
-                    Text(vm.cameraState.captureMode == .instant ? "INSTANT" : "ROLL \(vm.darkroomStore.activeRoll?.frames.count ?? 0)/36")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        .tracking(0.4)
-                        .foregroundColor(.white)
-                }
-                .padding(.horizontal, 11)
-                .frame(height: 32)
-                .liquidGlassCapsule()
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(LiquidGlassPressStyle())
-
+            modeGlassPill
             Spacer(minLength: 4)
+            togglesGlassGroup
+            recipeGlassButton
+        }
+    }
 
-            // Center-right grouped Liquid Glass toggle capsule
-            HStack(spacing: 2) {
-                glassHudPill("DOF", isOn: vm.cameraState.portrait.enabled) {
-                    vm.updateState { $0.portrait.enabled.toggle() }
-                }
-                glassHudPill("RAW", isOn: vm.cameraState.rawEnabled && vm.capabilities.supportsRaw) {
-                    vm.updateState { $0.rawEnabled.toggle() }
-                }
-                glassHudPill("3×3", isOn: vm.cameraState.gridEnabled) {
-                    vm.updateState { $0.gridEnabled.toggle() }
-                }
-                glassHudPill("HIST", isOn: vm.cameraState.histogramEnabled) {
-                    vm.updateState { $0.histogramEnabled.toggle() }
-                }
+    private var modeGlassPill: some View {
+        let isRoll = vm.cameraState.captureMode == .roll35mm
+        let rollCount = vm.darkroomStore.activeRoll?.frames.count ?? 0
+        let label = isRoll ? "ROLL \(rollCount)/36" : "INSTANT"
+        let dotColor = isRoll ? MFilmTheme.halationRed : accentAmber
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                vm.updateState { $0.captureMode = isRoll ? .instant : .roll35mm }
             }
-            .padding(.horizontal, 4)
+            vm.triggerHaptic(.medium)
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 6, height: 6)
+                Text(label)
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 11)
             .frame(height: 32)
             .liquidGlassCapsule()
-
-            // Far-right circular Liquid Glass Recipe Lab trigger
-            Button {
-                showRecipeLab = true
-                vm.triggerHaptic(.light)
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(accentAmber)
-                    .frame(width: 32, height: 32)
-                    .liquidGlassCapsule()
-                    .frame(width: 40, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(LiquidGlassPressStyle())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(LiquidGlassPressStyle())
+    }
+
+    private var togglesGlassGroup: some View {
+        HStack(spacing: 2) {
+            glassHudPill("DOF", isOn: vm.cameraState.portrait.enabled) {
+                vm.updateState { $0.portrait.enabled.toggle() }
+            }
+            glassHudPill("RAW", isOn: vm.cameraState.rawEnabled && vm.capabilities.supportsRaw) {
+                vm.updateState { $0.rawEnabled.toggle() }
+            }
+            glassHudPill("3×3", isOn: vm.cameraState.gridEnabled) {
+                vm.updateState { $0.gridEnabled.toggle() }
+            }
+            glassHudPill("HIST", isOn: vm.cameraState.histogramEnabled) {
+                vm.updateState { $0.histogramEnabled.toggle() }
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 32)
+        .liquidGlassCapsule()
+    }
+
+    private var recipeGlassButton: some View {
+        Button {
+            showRecipeLab = true
+            vm.triggerHaptic(.light)
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(accentAmber)
+                .frame(width: 32, height: 32)
+                .liquidGlassCapsule()
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LiquidGlassPressStyle())
     }
 
     private func glassHudPill(_ label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                action()
-            }
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { action() }
             vm.triggerHaptic(.light)
         } label: {
             Text(label)
@@ -181,198 +185,188 @@ struct CameraScreen: View {
                 .foregroundColor(isOn ? .black : .white.opacity(0.68))
                 .padding(.horizontal, 7)
                 .frame(height: 24)
-                .background {
-                    if isOn {
-                        Capsule(style: .continuous)
-                            .fill(accentAmber)
-                    }
-                }
+                .background(isOn ? AnyShapeStyle(accentAmber) : AnyShapeStyle(Color.clear), in: Capsule())
                 .frame(minHeight: 40)
                 .contentShape(Rectangle())
         }
         .buttonStyle(LiquidGlassPressStyle(scale: 0.92))
     }
 
-    // MARK: - 2. Viewfinder Stage + Floating Liquid Glass Overlays
+    // MARK: - 2. Viewfinder Stage (Split into Small Subviews for Instant Swift Type-Checking)
 
     private func viewfinderStage(width: CGFloat, height: CGFloat) -> some View {
-        let cornerRadius: CGFloat = 22
-        return ZStack {
-            MetalViewfinderRepresentable(pipeline: vm.metalPipeline)
-                .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
-                }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onEnded { val in
-                            let nx = min(max(val.location.x / max(width, 1), 0), 1)
-                            let ny = min(max(val.location.y / max(height, 1), 0), 1)
-                            vm.tapToFocus(normalizedPoint: CGPoint(x: nx, y: ny))
-                            focusReticlePoint = val.location
-                            focusReticleOpacity = 1.0
-                            withAnimation(.easeOut(duration: 1.3).delay(0.55)) {
-                                focusReticleOpacity = 0.0
-                            }
-                        }
-                )
-
+        ZStack {
+            viewfinderCanvas(width: width, height: height)
             if vm.cameraState.gridEnabled {
                 RuleOfThirdsGridOverlay()
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .allowsHitTesting(false)
             }
-
-            if let pt = focusReticlePoint, focusReticleOpacity > 0.01 {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(accentAmber, lineWidth: 1.4)
-                    .frame(width: 54, height: 54)
-                    .shadow(color: accentAmber.opacity(0.55), radius: 5)
-                    .position(pt)
-                    .opacity(focusReticleOpacity)
-                    .allowsHitTesting(false)
-            }
-
-            // Floating HUD overlays inside viewfinder perimeter (concentric padding)
+            focusReticleView
             VStack(spacing: 6) {
-                // Top-left Stock Glass Badge + Top-right Live Histogram Glass Capsule
-                HStack(alignment: .top) {
-                    if let stock = vm.selectedStock {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(stock.shortName.uppercased())
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .tracking(0.5)
-                                .foregroundColor(.white)
-                            Text("\(stock.process) · ISO \(stock.iso)\(vm.cameraState.portrait.enabled ? " · f/\(String(format: "%.1f", vm.cameraState.portrait.fStop))" : "")")
-                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.76))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .liquidGlassPanel(cornerRadius: 12, shadowRadius: 6)
-                    }
-
-                    Spacer()
-
-                    if vm.cameraState.histogramEnabled {
-                        LiveHistogramView(bins: vm.histogramBins)
-                            .frame(width: 68, height: 26)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 5)
-                            .liquidGlassPanel(cornerRadius: 12, shadowRadius: 6)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.top, 10)
-
-                if let banner = vm.statusBanner {
-                    Text(banner)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundColor(.black)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 5)
-                        .liquidGlassCapsule(tintedAmber: true, shadowRadius: 8)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-
+                viewfinderTopOverlay
+                statusBannerView
                 Spacer()
-
-                // Bottom viewfinder overlay: morphs smoothly between Pro Liquid Glass Slider and Lens+Film Deck
-                if let tab = vm.cameraState.selectedParamTab {
-                    ProInlineSliderPanel(tab: tab, vm: vm, accent: accentAmber)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 10)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else {
-                    VStack(spacing: 6) {
-                        // iOS 27 Specular Lens Crop Capsule (1x · 1.5x · 2x) with matched morph highlight
-                        HStack(spacing: 3) {
-                            ForEach(DigitalCropPreset.allCases) { preset in
-                                let active = vm.cameraState.cropPreset == preset
-                                Button {
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                                        vm.updateState { $0.cropPreset = preset }
-                                    }
-                                    vm.triggerHaptic(.light)
-                                } label: {
-                                    Text(preset.label)
-                                        .font(.system(size: 11, weight: active ? .bold : .semibold, design: .rounded))
-                                        .foregroundColor(active ? .black : .white.opacity(0.88))
-                                        .frame(width: 38, height: 28)
-                                        .background {
-                                            if active {
-                                                Capsule(style: .continuous)
-                                                    .fill(accentAmber)
-                                                    .matchedGeometryEffect(id: "cropPill", in: glassNamespace)
-                                            }
-                                        }
-                                        .frame(minHeight: 40)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(LiquidGlassPressStyle(scale: 0.92))
-                            }
-                        }
-                        .padding(.horizontal, 4)
-                        .frame(height: 34)
-                        .liquidGlassCapsule()
-
-                        // Floating telemetry hairline
-                        HStack {
-                            Text("\(vm.telemetry.shutterLabel)  ·  f/\(String(format: "%.1f", vm.telemetry.aperture))  ·  ISO \(vm.telemetry.iso)")
-                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.92))
-                                .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
-                            Spacer()
-                            Text("\(vm.telemetry.oisActive ? "OIS · " : "")\(vm.cameraState.isManualFocus ? "MF" : "AF")")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundColor(vm.cameraState.isManualFocus ? accentAmber : .white.opacity(0.75))
-                                .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
-                        }
-                        .padding(.horizontal, 14)
-
-                        // Floating Liquid Glass Quick Film Stock Rail
-                        quickGlassFilmRail
-                            .padding(.horizontal, 8)
-                    }
-                    .padding(.bottom, 8)
-                }
+                viewfinderBottomOverlay
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.82), value: vm.cameraState.selectedParamTab)
         }
         .frame(width: width, height: height)
     }
 
+    private func viewfinderCanvas(width: CGFloat, height: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return MetalViewfinderRepresentable(pipeline: vm.metalPipeline)
+            .frame(width: width, height: height)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0).onEnded { val in
+                    handleViewfinderTap(location: val.location, width: width, height: height)
+                }
+            )
+    }
+
+    private func handleViewfinderTap(location: CGPoint, width: CGFloat, height: CGFloat) {
+        let nx = min(max(location.x / max(width, 1), 0), 1)
+        let ny = min(max(location.y / max(height, 1), 0), 1)
+        vm.tapToFocus(normalizedPoint: CGPoint(x: nx, y: ny))
+        focusReticlePoint = location
+        focusReticleOpacity = 1.0
+        withAnimation(.easeOut(duration: 1.3).delay(0.55)) {
+            focusReticleOpacity = 0.0
+        }
+    }
+
+    @ViewBuilder
+    private var focusReticleView: some View {
+        if let pt = focusReticlePoint, focusReticleOpacity > 0.01 {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(accentAmber, lineWidth: 1.4)
+                .frame(width: 54, height: 54)
+                .position(pt)
+                .opacity(focusReticleOpacity)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var viewfinderTopOverlay: some View {
+        HStack(alignment: .top) {
+            stockGlassBadge
+            Spacer()
+            if vm.cameraState.histogramEnabled {
+                LiveHistogramView(bins: vm.histogramBins)
+                    .frame(width: 68, height: 26)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 5)
+                    .liquidGlassPanel(cornerRadius: 12, shadowRadius: 6)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+    }
+
+    @ViewBuilder
+    private var stockGlassBadge: some View {
+        if let stock = vm.selectedStock {
+            let dofSuffix = vm.cameraState.portrait.enabled
+                ? String(format: " · f/%.1f", vm.cameraState.portrait.fStop)
+                : ""
+            VStack(alignment: .leading, spacing: 1) {
+                Text(stock.shortName.uppercased())
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                Text("\(stock.process) · ISO \(stock.iso)\(dofSuffix)")
+                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.76))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .liquidGlassPanel(cornerRadius: 12, shadowRadius: 6)
+        }
+    }
+
+    @ViewBuilder
+    private var statusBannerView: some View {
+        if let banner = vm.statusBanner {
+            Text(banner)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundColor(.black)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 5)
+                .liquidGlassCapsule(tintedAmber: true, shadowRadius: 8)
+                .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private var viewfinderBottomOverlay: some View {
+        if let tab = vm.cameraState.selectedParamTab {
+            ProInlineSliderPanel(tab: tab, vm: vm, accent: accentAmber)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
+        } else {
+            VStack(spacing: 6) {
+                lensCropCapsule
+                telemetryRow
+                quickGlassFilmRail.padding(.horizontal, 8)
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    private var lensCropCapsule: some View {
+        HStack(spacing: 3) {
+            ForEach(DigitalCropPreset.allCases) { preset in
+                lensCropButton(preset)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 34)
+        .liquidGlassCapsule()
+    }
+
+    private func lensCropButton(_ preset: DigitalCropPreset) -> some View {
+        let active = vm.cameraState.cropPreset == preset
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                vm.updateState { $0.cropPreset = preset }
+            }
+            vm.triggerHaptic(.light)
+        } label: {
+            Text(preset.label)
+                .font(.system(size: 11, weight: active ? .bold : .semibold, design: .rounded))
+                .foregroundColor(active ? .black : .white.opacity(0.88))
+                .frame(width: 38, height: 28)
+                .background(active ? AnyShapeStyle(accentAmber) : AnyShapeStyle(Color.clear), in: Capsule())
+                .frame(minHeight: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LiquidGlassPressStyle(scale: 0.92))
+    }
+
+    private var telemetryRow: some View {
+        let apertureStr = String(format: "f/%.1f", vm.telemetry.aperture)
+        let oisPrefix = vm.telemetry.oisActive ? "OIS · " : ""
+        let focusTag = vm.cameraState.isManualFocus ? "MF" : "AF"
+        return HStack {
+            Text("\(vm.telemetry.shutterLabel)  ·  \(apertureStr)  ·  ISO \(vm.telemetry.iso)")
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundColor(.white.opacity(0.92))
+            Spacer()
+            Text("\(oisPrefix)\(focusTag)")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundColor(vm.cameraState.isManualFocus ? accentAmber : .white.opacity(0.75))
+        }
+        .padding(.horizontal, 14)
+    }
+
     private var quickGlassFilmRail: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(vm.stocks.prefix(16)) { stock in
-                    let isSelected = vm.selectedStock?.key == stock.key
-                    Button {
-                        withAnimation(.spring(response: 0.26, dampingFraction: 0.8)) {
-                            vm.selectStock(stock)
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(Color(hex: stock.canister.bandHex))
-                                .frame(width: 7, height: 7)
-                                .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 0.6))
-                            Text(stock.shortName)
-                                .font(.system(size: 11, weight: isSelected ? .bold : .medium, design: .rounded))
-                                .foregroundColor(isSelected ? .black : .white.opacity(0.84))
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background {
-                            if isSelected {
-                                Capsule(style: .continuous).fill(Color.white)
-                            }
-                        }
-                    }
-                    .buttonStyle(LiquidGlassPressStyle(scale: 0.94))
+                    quickFilmChip(stock)
                 }
             }
             .padding(.horizontal, 6)
@@ -381,43 +375,34 @@ struct CameraScreen: View {
         .liquidGlassCapsule(shadowRadius: 6)
     }
 
+    private func quickFilmChip(_ stock: FilmStock) -> some View {
+        let isSelected = vm.selectedStock?.key == stock.key
+        return Button {
+            withAnimation(.spring(response: 0.26, dampingFraction: 0.8)) {
+                vm.selectStock(stock)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Color(hex: stock.canister.bandHex))
+                    .frame(width: 7, height: 7)
+                Text(stock.shortName)
+                    .font(.system(size: 11, weight: isSelected ? .bold : .medium, design: .rounded))
+                    .foregroundColor(isSelected ? .black : .white.opacity(0.84))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(isSelected ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.clear), in: Capsule())
+        }
+        .buttonStyle(LiquidGlassPressStyle(scale: 0.94))
+    }
+
     // MARK: - 3. Floating Liquid Glass Pro Parameter Dock
 
     private var proGlassParamStrip: some View {
         HStack(spacing: 2) {
             ForEach(ProParamTab.allCases) { tab in
-                let isSelected = vm.cameraState.selectedParamTab == tab
-                let isManual = isParamActive(tab)
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                        vm.updateState {
-                            $0.selectedParamTab = ($0.selectedParamTab == tab) ? nil : tab
-                        }
-                    }
-                    vm.triggerHaptic(.light)
-                } label: {
-                    VStack(spacing: 1) {
-                        Text(tab.rawValue)
-                            .font(.system(size: 8.5, weight: .semibold, design: .rounded))
-                            .foregroundColor(isSelected ? .black.opacity(0.75) : .white.opacity(0.55))
-                        Text(paramSummary(tab))
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundColor(isSelected ? .black : (isManual ? accentAmber : .white))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 34)
-                    .background {
-                        if isSelected {
-                            Capsule(style: .continuous)
-                                .fill(accentAmber)
-                                .matchedGeometryEffect(id: "proTabPill", in: glassNamespace)
-                        }
-                    }
-                    .frame(minHeight: 42)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(LiquidGlassPressStyle(scale: 0.94))
+                proTabButton(tab)
             }
         }
         .padding(.horizontal, 4)
@@ -425,92 +410,118 @@ struct CameraScreen: View {
         .liquidGlassCapsule(shadowRadius: 8)
     }
 
+    private func proTabButton(_ tab: ProParamTab) -> some View {
+        let isSelected = vm.cameraState.selectedParamTab == tab
+        let isManual = isParamActive(tab)
+        let titleColor: Color = isSelected ? .black.opacity(0.75) : .white.opacity(0.55)
+        let valueColor: Color = isSelected ? .black : (isManual ? accentAmber : .white)
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                vm.updateState { $0.selectedParamTab = isSelected ? nil : tab }
+            }
+            vm.triggerHaptic(.light)
+        } label: {
+            VStack(spacing: 1) {
+                Text(tab.rawValue)
+                    .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                    .foregroundColor(titleColor)
+                Text(paramSummary(tab))
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(valueColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .background(isSelected ? AnyShapeStyle(accentAmber) : AnyShapeStyle(Color.clear), in: Capsule())
+            .frame(minHeight: 42)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LiquidGlassPressStyle(scale: 0.94))
+    }
+
     // MARK: - 4. Tactile Liquid Glass Shutter Deck
 
     private var shutterGlassDeck: some View {
         HStack {
-            // Left: Darkroom / Lab Liquid Glass Orb (48x48 pt)
-            Button {
-                showDarkroom = true
-                vm.triggerHaptic(.light)
-            } label: {
-                ZStack {
-                    if let thumb = vm.lastSavedThumbnail {
-                        Image(uiImage: thumb)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 44, height: 44)
-                            .clipShape(Circle())
-                            .overlay(Circle().strokeBorder(MFilmTheme.specularRimGradient, lineWidth: 1.2))
-                    } else {
-                        Image(systemName: "photo.stack")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundColor(.white)
-                            .frame(width: 46, height: 46)
-                            .liquidGlassCapsule()
-                    }
-                }
-                .frame(width: 54, height: 54)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(LiquidGlassPressStyle())
-
+            darkroomOrbButton
             Spacer()
-
-            // Center: iOS 27 Concentric Liquid Glass Tactile Shutter Button (64x64 pt)
-            Button {
-                vm.capturePhoto()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(.ultraThinMaterial)
-                        .frame(width: 64, height: 64)
-                        .overlay {
-                            Circle()
-                                .strokeBorder(MFilmTheme.specularRimGradient, lineWidth: 2.2)
-                        }
-                        .shadow(color: Color.black.opacity(0.5), radius: 10, y: 4)
-
-                    Circle()
-                        .fill(vm.isCapturing ? accentAmber.opacity(0.75) : Color(white: 0.96))
-                        .frame(width: 52, height: 52)
-                        .overlay {
-                            Circle()
-                                .strokeBorder(Color.white.opacity(0.65), lineWidth: 0.8)
-                        }
-
-                    Circle()
-                        .fill(vm.cameraState.captureMode == .roll35mm ? MFilmTheme.halationRed : accentAmber)
-                        .frame(width: 9, height: 9)
-                        .shadow(color: accentAmber.opacity(0.6), radius: 3)
-                }
-            }
-            .buttonStyle(LiquidGlassPressStyle(scale: 0.90))
-            .disabled(vm.isCapturing || !vm.cameraAuthorized)
-
+            shutterCenterButton
             Spacer()
-
-            // Right: All 68 Stocks Liquid Glass Canister Orb (48x48 pt)
-            Button {
-                showStockBrowser = true
-                vm.triggerHaptic(.light)
-            } label: {
-                HStack(spacing: 4) {
-                    MiniCanisterBadge(stock: vm.selectedStock)
-                        .frame(width: 22, height: 28)
-                    Text("\(vm.stocks.count)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .foregroundColor(.white.opacity(0.88))
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 46)
-                .liquidGlassCapsule()
-                .frame(minWidth: 54, minHeight: 54)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(LiquidGlassPressStyle())
+            stocksOrbButton
         }
         .padding(.horizontal, 18)
+    }
+
+    private var darkroomOrbButton: some View {
+        Button {
+            showDarkroom = true
+            vm.triggerHaptic(.light)
+        } label: {
+            ZStack {
+                if let thumb = vm.lastSavedThumbnail {
+                    Image(uiImage: thumb)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 44, height: 44)
+                        .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(MFilmTheme.specularRimGradient, lineWidth: 1.2))
+                } else {
+                    Image(systemName: "photo.stack")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundColor(.white)
+                        .frame(width: 46, height: 46)
+                        .liquidGlassCapsule()
+                }
+            }
+            .frame(width: 54, height: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LiquidGlassPressStyle())
+    }
+
+    private var shutterCenterButton: some View {
+        let dotColor = vm.cameraState.captureMode == .roll35mm ? MFilmTheme.halationRed : accentAmber
+        let innerFill = vm.isCapturing ? accentAmber.opacity(0.75) : Color(white: 0.96)
+        return Button {
+            vm.capturePhoto()
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .frame(width: 64, height: 64)
+                    .overlay(Circle().strokeBorder(MFilmTheme.specularRimGradient, lineWidth: 2.2))
+                Circle()
+                    .fill(innerFill)
+                    .frame(width: 52, height: 52)
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 9, height: 9)
+            }
+        }
+        .buttonStyle(LiquidGlassPressStyle(scale: 0.90))
+        .disabled(vm.isCapturing || !vm.cameraAuthorized)
+    }
+
+    private var stocksOrbButton: some View {
+        Button {
+            showStockBrowser = true
+            vm.triggerHaptic(.light)
+        } label: {
+            HStack(spacing: 4) {
+                MiniCanisterBadge(stock: vm.selectedStock)
+                    .frame(width: 22, height: 28)
+                Text("\(vm.stocks.count)")
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.88))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 46)
+            .liquidGlassCapsule()
+            .frame(minWidth: 54, minHeight: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LiquidGlassPressStyle())
     }
 
     private func isParamActive(_ tab: ProParamTab) -> Bool {

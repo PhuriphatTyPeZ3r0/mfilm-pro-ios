@@ -5,6 +5,12 @@ name: Build M-Film Pro iOS Unsigned IPA (iPhone SE 2020)
 # or when pushing an explicit release tag (`ios-v*`).
 on:
   workflow_dispatch:
+    inputs:
+      skip_sim_tests:
+        description: "Skip slow iOS Simulator cold boot (still runs C++17 tests + full Release arm64 build & IPA check)"
+        required: false
+        default: false
+        type: boolean
   push:
     tags:
       - "ios-v*"
@@ -38,6 +44,7 @@ jobs:
           ls -la MFilmPro.xcodeproj
 
       - name: Run iOS Simulator Unit Tests (MFilmProTests)
+        if: ${{ inputs.skip_sim_tests != true }}
         run: |
           SIM_ID=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
