@@ -5,194 +5,14 @@ struct ProInlineSliderPanel: View {
     @ObservedObject var vm: CameraViewModel
     let accent: Color
 
+    private static let shutterStops: [Double] = [
+        1/4000, 1/2000, 1/1000, 1/500, 1/250, 1/125, 1/60, 1/30, 1/15, 1/8, 1/4
+    ]
+
     var body: some View {
         VStack(spacing: 6) {
-            HStack {
-                Text(headerTitle)
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundColor(accent)
-                Spacer()
-                Button("AUTO / RESET") {
-                    resetCurrentParam()
-                    vm.triggerHaptic(.light)
-                }
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundColor(.white.opacity(0.8))
-
-                Button {
-                    vm.updateState { $0.selectedParamTab = nil }
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.white.opacity(0.6))
-                }
-            }
-
-            switch tab {
-            case .iso:
-                Slider(
-                    value: Binding(
-                        get: { Double(vm.cameraState.manualIso) },
-                        set: { v in
-                            vm.updateState {
-                                $0.isManualExposure = true
-                                $0.manualIso = Float(v)
-                            }
-                        }
-                    ),
-                    in: Double(vm.capabilities.minISO)...Double(max(vm.capabilities.maxISO, vm.capabilities.minISO + 1))
-                )
-                .tint(accent)
-
-            case .shutter:
-                let stops: [Double] = [1/4000, 1/2000, 1/1000, 1/500, 1/250, 1/125, 1/60, 1/30, 1/15, 1/8, 1/4]
-                Slider(
-                    value: Binding(
-                        get: {
-                            let cur = vm.cameraState.manualShutterSec
-                            return Double(stops.enumerated().min(by: { abs($0.element - cur) < abs($1.element - cur) })?.offset ?? 5)
-                        },
-                        set: { idx in
-                            let clamped = min(max(Int(round(idx)), 0), stops.count - 1)
-                            vm.updateState {
-                                $0.isManualExposure = true
-                                $0.manualShutterSec = stops[clamped]
-                            }
-                        }
-                    ),
-                    in: 0...Double(stops.count - 1),
-                    step: 1
-                )
-                .tint(accent)
-
-            case .ev:
-                Slider(
-                    value: Binding(
-                        get: { Double(vm.cameraState.evBias) },
-                        set: { v in
-                            vm.updateState {
-                                $0.isManualExposure = false
-                                $0.evBias = Float(v)
-                            }
-                        }
-                    ),
-                    in: Double(vm.capabilities.minEvBias)...Double(vm.capabilities.maxEvBias),
-                    step: 0.1
-                )
-                .tint(accent)
-
-            case .focus:
-                HStack(spacing: 10) {
-                    Slider(
-                        value: Binding(
-                            get: { Double(vm.cameraState.manualFocusPosition) },
-                            set: { v in
-                                vm.updateState {
-                                    $0.isManualFocus = true
-                                    $0.manualFocusPosition = Float(v)
-                                }
-                            }
-                        ),
-                        in: 0.0...1.0
-                    )
-                    .tint(accent)
-
-                    Button(vm.cameraState.focusPeakingEnabled ? "PEAK ON" : "PEAK OFF") {
-                        vm.updateState { $0.focusPeakingEnabled.toggle() }
-                    }
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(vm.cameraState.focusPeakingEnabled ? .black : .white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(vm.cameraState.focusPeakingEnabled ? accent : Color.white.opacity(0.2))
-                    .cornerRadius(4)
-                }
-
-            case .wb:
-                VStack(spacing: 4) {
-                    Slider(
-                        value: Binding(
-                            get: { Double(vm.cameraState.wbKelvin) },
-                            set: { v in
-                                vm.updateState {
-                                    $0.isManualWhiteBalance = true
-                                    $0.wbKelvin = Float(v)
-                                }
-                            }
-                        ),
-                        in: 2400...8500,
-                        step: 100
-                    )
-                    .tint(accent)
-
-                    HStack {
-                        Text("TINT \(Int(vm.cameraState.wbTint))")
-                            .font(.system(size: 9, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.7))
-                        Slider(
-                            value: Binding(
-                                get: { Double(vm.cameraState.wbTint) },
-                                set: { v in
-                                    vm.updateState {
-                                        $0.isManualWhiteBalance = true
-                                        $0.wbTint = Float(v)
-                                    }
-                                }
-                            ),
-                            in: -50...50,
-                            step: 2
-                        )
-                        .tint(accent)
-                    }
-                }
-
-            case .dof:
-                VStack(spacing: 6) {
-                    HStack {
-                        Button(vm.cameraState.portrait.enabled ? "PORTRAIT ON" : "PORTRAIT OFF") {
-                            vm.updateState { $0.portrait.enabled.toggle() }
-                        }
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(vm.cameraState.portrait.enabled ? .black : .white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(vm.cameraState.portrait.enabled ? accent : Color.white.opacity(0.2))
-                        .cornerRadius(4)
-
-                        Spacer()
-
-                        ForEach(BokehStyle.allCases) { style in
-                            let on = vm.cameraState.portrait.style == style
-                            Button(style.shortLabel) {
-                                vm.updateState {
-                                    $0.portrait.enabled = true
-                                    $0.portrait.style = style
-                                }
-                            }
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundColor(on ? .black : .white.opacity(0.8))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(on ? accent : Color.white.opacity(0.16))
-                            .cornerRadius(4)
-                        }
-                    }
-
-                    Slider(
-                        value: Binding(
-                            get: { Double(vm.cameraState.portrait.fStop) },
-                            set: { v in
-                                vm.updateState {
-                                    $0.portrait.enabled = true
-                                    $0.portrait.fStop = Float(v)
-                                }
-                            }
-                        ),
-                        in: 1.4...8.0,
-                        step: 0.2
-                    )
-                    .tint(accent)
-                }
-            }
+            headerRow
+            sliderContent
         }
         .padding(10)
         .background(Color.black.opacity(0.78))
@@ -200,11 +20,202 @@ struct ProInlineSliderPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.15), lineWidth: 1))
     }
 
+    private var headerRow: some View {
+        HStack {
+            Text(headerTitle)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundColor(accent)
+            Spacer()
+            Button("AUTO / RESET") {
+                resetCurrentParam()
+                vm.triggerHaptic(.light)
+            }
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundColor(.white.opacity(0.8))
+
+            Button {
+                vm.updateState { $0.selectedParamTab = nil }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundColor(.white.opacity(0.6))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sliderContent: some View {
+        switch tab {
+        case .iso:
+            isoControl
+        case .shutter:
+            shutterControl
+        case .ev:
+            evControl
+        case .focus:
+            focusControl
+        case .wb:
+            wbControl
+        case .dof:
+            dofControl
+        }
+    }
+
+    private var isoControl: some View {
+        let minIso = Double(vm.capabilities.minISO)
+        let maxIso = Double(max(vm.capabilities.maxISO, vm.capabilities.minISO + 1))
+        let binding = Binding<Double>(
+            get: { Double(vm.cameraState.manualIso) },
+            set: { v in
+                vm.updateState {
+                    $0.isManualExposure = true
+                    $0.manualIso = Float(v)
+                }
+            }
+        )
+        return Slider(value: binding, in: minIso...maxIso).tint(accent)
+    }
+
+    private var shutterControl: some View {
+        let stops = Self.shutterStops
+        let binding = Binding<Double>(
+            get: {
+                let cur = vm.cameraState.manualShutterSec
+                let best = stops.enumerated().min { abs($0.element - cur) < abs($1.element - cur) }?.offset ?? 5
+                return Double(best)
+            },
+            set: { idx in
+                let clamped = min(max(Int(round(idx)), 0), stops.count - 1)
+                vm.updateState {
+                    $0.isManualExposure = true
+                    $0.manualShutterSec = stops[clamped]
+                }
+            }
+        )
+        return Slider(value: binding, in: 0...Double(stops.count - 1), step: 1).tint(accent)
+    }
+
+    private var evControl: some View {
+        let minEv = Double(vm.capabilities.minEvBias)
+        let maxEv = Double(vm.capabilities.maxEvBias)
+        let binding = Binding<Double>(
+            get: { Double(vm.cameraState.evBias) },
+            set: { v in
+                vm.updateState {
+                    $0.isManualExposure = false
+                    $0.evBias = Float(v)
+                }
+            }
+        )
+        return Slider(value: binding, in: minEv...maxEv, step: 0.1).tint(accent)
+    }
+
+    private var focusControl: some View {
+        let binding = Binding<Double>(
+            get: { Double(vm.cameraState.manualFocusPosition) },
+            set: { v in
+                vm.updateState {
+                    $0.isManualFocus = true
+                    $0.manualFocusPosition = Float(v)
+                }
+            }
+        )
+        let peakOn = vm.cameraState.focusPeakingEnabled
+        return HStack(spacing: 10) {
+            Slider(value: binding, in: 0.0...1.0).tint(accent)
+            Button(peakOn ? "PEAK ON" : "PEAK OFF") {
+                vm.updateState { $0.focusPeakingEnabled.toggle() }
+            }
+            .font(.system(size: 9, weight: .bold, design: .monospaced))
+            .foregroundColor(peakOn ? .black : .white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(peakOn ? accent : Color.white.opacity(0.2))
+            .cornerRadius(4)
+        }
+    }
+
+    private var wbControl: some View {
+        let kelvinBinding = Binding<Double>(
+            get: { Double(vm.cameraState.wbKelvin) },
+            set: { v in
+                vm.updateState {
+                    $0.isManualWhiteBalance = true
+                    $0.wbKelvin = Float(v)
+                }
+            }
+        )
+        let tintBinding = Binding<Double>(
+            get: { Double(vm.cameraState.wbTint) },
+            set: { v in
+                vm.updateState {
+                    $0.isManualWhiteBalance = true
+                    $0.wbTint = Float(v)
+                }
+            }
+        )
+        return VStack(spacing: 4) {
+            Slider(value: kelvinBinding, in: 2400...8500, step: 100).tint(accent)
+            HStack {
+                Text("TINT \(Int(vm.cameraState.wbTint))")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.7))
+                Slider(value: tintBinding, in: -50...50, step: 2).tint(accent)
+            }
+        }
+    }
+
+    private var dofControl: some View {
+        let fStopBinding = Binding<Double>(
+            get: { Double(vm.cameraState.portrait.fStop) },
+            set: { v in
+                vm.updateState {
+                    $0.portrait.enabled = true
+                    $0.portrait.fStop = Float(v)
+                }
+            }
+        )
+        let enabled = vm.cameraState.portrait.enabled
+        return VStack(spacing: 6) {
+            HStack {
+                Button(enabled ? "PORTRAIT ON" : "PORTRAIT OFF") {
+                    vm.updateState { $0.portrait.enabled.toggle() }
+                }
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundColor(enabled ? .black : .white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(enabled ? accent : Color.white.opacity(0.2))
+                .cornerRadius(4)
+
+                Spacer()
+
+                ForEach(BokehStyle.allCases) { style in
+                    let on = vm.cameraState.portrait.style == style
+                    Button(style.shortLabel) {
+                        vm.updateState {
+                            $0.portrait.enabled = true
+                            $0.portrait.style = style
+                        }
+                    }
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundColor(on ? .black : .white.opacity(0.8))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(on ? accent : Color.white.opacity(0.16))
+                    .cornerRadius(4)
+                }
+            }
+            Slider(value: fStopBinding, in: 1.4...8.0, step: 0.2).tint(accent)
+        }
+    }
+
     private var headerTitle: String {
         switch tab {
         case .iso: return "MANUAL ISO · \(Int(vm.cameraState.manualIso))"
         case .shutter:
-            let d = max(1, Int(round(1.0 / max(vm.cameraState.manualShutterSec, 1e-6))))
+            let sec = vm.cameraState.manualShutterSec
+            if sec >= 0.5 { return String(format: "SHUTTER · %.1fs", sec) }
+            let d = max(1, Int(round(1.0 / max(sec, 1e-6))))
             return "SHUTTER · 1/\(d)s"
         case .ev: return String(format: "EXPOSURE BIAS · %+.1f EV", vm.cameraState.evBias)
         case .focus: return String(format: "MANUAL FOCUS · %.2f", vm.cameraState.manualFocusPosition)

@@ -186,7 +186,7 @@ final class ProAVCameraController: NSObject {
 
             if wbChanged {
                 if state.isManualWhiteBalance && device.isWhiteBalanceModeSupported(.locked) {
-                    let tt = AVCaptureDevice.TemperatureAndTintValues(temperature: state.wbKelvin, tint: state.wbTint)
+                    let tt = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: state.wbKelvin, tint: state.wbTint)
                     var gains = device.deviceWhiteBalanceGains(for: tt)
                     let maxG = device.maxWhiteBalanceGain
                     gains.redGain = min(max(gains.redGain, 1.0), maxG)
