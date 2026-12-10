@@ -1,0 +1,9 @@
+build/
+dist/
+*.xcodeproj/
+*.xcworkspace/
+*.ipa
+DerivedData/
+.DS_Store
+*.swp
+.superpowers/

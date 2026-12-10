@@ -1,0 +1,94 @@
+name: Build M-Film Pro iOS Unsigned IPA (iPhone SE 2020)
+
+# Strict Free-Plan Guardrail:
+# Never burn macOS runner minutes on every commit. Trigger manually via GitHub Actions UI / `gh workflow run`
+# or when pushing an explicit release tag (`ios-v*`).
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "ios-v*"
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest stable Xcode
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | head -n 40
+
+      - name: Run Shared C++17 RAW Core Unit Tests
+        run: |
+          clang++ -std=c++17 -O2 -Wall -Wextra \
+            SharedCpp/mfilm_raw_core.cpp \
+            SharedCpp/test_raw_core.cpp \
+            -o /tmp/test_raw_core
+          /tmp/test_raw_core
+
+      - name: Install XcodeGen and Generate Xcode Project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          ls -la MFilmPro.xcodeproj
+
+      - name: Run iOS Simulator Unit Tests (MFilmProTests)
+        run: |
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)['devices']
+          candidates = []
+          for rt, devs in data.items():
+              if 'iOS' not in rt: continue
+              for d in devs:
+                  if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                      prio = 0 if 'SE' in d['name'] else 1
+                      candidates.append((prio, rt, d['udid'], d['name']))
+          candidates.sort()
+          if not candidates: sys.exit(1)
+          print(candidates[0][2])
+          ")
+          echo "Running XCTest on Simulator UDID: $SIM_ID"
+          xcodebuild test \
+            -project MFilmPro.xcodeproj \
+            -scheme MFilmPro \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -derivedDataPath build/SimDerivedData \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Build Unsigned arm64 Release App (iphoneos)
+        run: |
+          xcodebuild build \
+            -project MFilmPro.xcodeproj \
+            -scheme MFilmPro \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package & Verify Unsigned IPA for Sideloadly / AltStore
+        run: |
+          APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "MFilmPro.app" | head -n 1)
+          test -n "$APP_PATH"
+          rm -rf build/Payload MFilmPro-iPhoneSE2020-Unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          (cd build && zip -r -q ../MFilmPro-iPhoneSE2020-Unsigned.ipa Payload)
+          bash scripts/verify_ipa_for_sideload.sh MFilmPro-iPhoneSE2020-Unsigned.ipa
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MFilmPro-iPhoneSE2020-Unsigned-IPA
+          path: MFilmPro-iPhoneSE2020-Unsigned.ipa
+          retention-days: 14

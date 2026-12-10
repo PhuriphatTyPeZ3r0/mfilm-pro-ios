@@ -1,0 +1,96 @@
+name: MFilmPro
+options:
+  bundleIdPrefix: com.mfilm.pro
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  defaultConfig: Release
+
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    CLANG_CXX_LANGUAGE_STANDARD: "c++17"
+    CLANG_CXX_LIBRARY: "libc++"
+    ENABLE_BITCODE: "NO"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  MFilmPro:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: MFilmPro
+        excludes:
+          - Resources/**
+      - path: SharedCpp
+        excludes:
+          - test_raw_core.cpp
+      - path: MFilmPro/Resources/film_catalog.json
+        buildPhase: resources
+      - path: MFilmPro/Resources/luts
+        type: folder
+        buildPhase: resources
+      - path: MFilmPro/Resources/licenses
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: MFilmPro/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.mfilm.pro.ios
+        PRODUCT_NAME: MFilmPro
+        SWIFT_OBJC_BRIDGING_HEADER: MFilmPro/Bridge/MFilmPro-Bridging-Header.h
+        HEADER_SEARCH_PATHS: "$(SRCROOT)/SharedCpp $(SRCROOT)/MFilmPro/Bridge"
+        OTHER_CPLUSPLUSFLAGS: "-O3"
+        CODE_SIGN_STYLE: Manual
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+        "CODE_SIGNING_ALLOWED[sdk=iphoneos*]": "NO"
+        "CODE_SIGNING_REQUIRED[sdk=iphoneos*]": "NO"
+        "CODE_SIGN_IDENTITY[sdk=iphoneos*]": ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    dependencies:
+      - sdk: AVFoundation.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: CoreImage.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: CoreHaptics.framework
+      - sdk: Vision.framework
+      - sdk: Photos.framework
+      - sdk: PhotosUI.framework
+      - sdk: ImageIO.framework
+      - sdk: UniformTypeIdentifiers.framework
+
+  MFilmProTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: MFilmProTests
+    dependencies:
+      - target: MFilmPro
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.mfilm.pro.ios.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MFilmPro.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MFilmPro"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+        "CODE_SIGNING_ALLOWED[sdk=iphoneos*]": "NO"
+        "CODE_SIGNING_REQUIRED[sdk=iphoneos*]": "NO"
+
+schemes:
+  MFilmPro:
+    build:
+      targets:
+        MFilmPro: all
+        MFilmProTests: [test]
+    test:
+      targets:
+        - MFilmProTests
